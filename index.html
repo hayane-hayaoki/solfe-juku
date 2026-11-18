@@ -1136,6 +1136,7 @@ function voiceChords(R,key,seq,durs,T,alt,opt={}){
    const Bs=notesFor(3,d=>d===bd),Ts=notesFor(2,d=>tn.includes(d)),As=notesFor(1,d=>tn.includes(d)),Ss=notesFor(0,d=>tn.includes(d));
    const out=[];
    for(const b of Bs)for(const t of Ts){if(t.md<=b.md||t.md-b.md>24)continue;for(const a of As){if(a.md<=t.md||a.md-t.md>12)continue;for(const s of Ss){if(s.md<=a.md||s.md-a.md>12)continue;
+    if(t.md-b.md>12&&s.md-t.md>12)continue; // ピアノで両手で弾ける形だけ（左手でテノールとバス、または右手でソプラノ〜テノールが1オクターブ以内）
     const dg=[s.deg,a.deg,t.deg,b.deg];const cnt={};dg.forEach(x=>cnt[x]=(cnt[x]||0)+1);
     if(c.tones){if(c.tones.some(x=>!cnt[x]))continue;const dk=+Object.keys(cnt).find(k=>cnt[k]>=2);if(!isNaN(dk)&&dk!==c.dbl)continue;}
     else{if(!cnt[c.r]||!cnt[(c.r+2)%7])continue;if(c.sev&&!cnt[(c.r+6)%7])continue;}
