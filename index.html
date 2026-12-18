@@ -855,9 +855,9 @@ const R6a=[[6],[4,2],[2,2,2]],R6b=[[6],[4,2],[2,2,2],[3,1,2]],R6c=[[6],[4,2],[2,
 const T3=[4/3,4/3,4/3],T6=[2/3,2/3,2/3,2],TQ=[8/3,8/3,8/3],X6=[2/3,2/3,2/3,2/3,2/3,2/3];
 const B3=[[4],[2,2],[2,2]],B4=[[4],[2,2],[2,2],[3,1],[1,1,2],[2,1,1]],B5=[[4],[2,2],[2,2],[3,1],[1,1,2],[2,1,1],[1,1,1,1]];
 const LEVELS={
- 1:{bars:4,meters:['4/4'],keys:['C'],beat:[[4]],two:[[8]],beat6:[[6]],two6:[[12]],maxLeap:2,amb:8,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0,cset:['I','IV','V']},
- 2:{bars:4,meters:['4/4','3/4'],keys:['C','Am'],beat:[[4],[4],[2,2]],two:[[8]],beat6:[[6]],two6:[[12]],maxLeap:3,amb:10,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0},
- 3:{bars:4,meters:['4/4','3/4','6/8'],keys:K1,beat:[[4],[2,2],[2,2]],two:[[8]],beat6:[[6],[4,2]],two6:[[12]],maxLeap:4,amb:12,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0},
+ 1:{bars:4,meters:['4/4'],keys:['C'],beat:[[4]],two:[[8]],beat6:[[6]],two6:[[12]],maxLeap:2,amb:8,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0,jit:7,cset:['I','IV','V']},
+ 2:{bars:4,meters:['4/4','3/4'],keys:['C','Am'],beat:[[4],[4],[2,2]],two:[[8]],beat6:[[6]],two6:[[12]],maxLeap:3,amb:10,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0,jit:4},
+ 3:{bars:4,meters:['4/4','3/4','6/8'],keys:K1,beat:[[4],[2,2],[2,2]],two:[[8]],beat6:[[6],[4,2]],two6:[[12]],maxLeap:4,amb:12,twoChord:0,inv:0,sev:0,chorale:5,bassSplit:0,jit:4},
  4:{bars:4,meters:['4/4','3/4','6/8'],keys:K1,beat:[[4],[2,2],[2,2],[2,2]],two:[[8],[6,2]],beat6:R6a,two6:[[12]],maxLeap:4,amb:12,twoChord:.15,inv:0,sev:0,chorale:7,bassSplit:.2,chSev:1},
  5:{bars:8,meters:['4/4','3/4','6/8'],keys:K2,beat:[[4],[2,2],[2,2],[3,1]],two:[[8],[6,2],[2,4,2]],beat6:R6b,shortEnd:1,ties:1.3,two6:[[6,4,2],[4,2,6],[3,1,2,6]],maxLeap:5,amb:14,twoChord:.25,inv:1,sev:0,chorale:7,bassSplit:.35},
  6:{bars:8,meters:['4/4','3/4','6/8'],keys:K2,beat:[[4],[2,2],[2,2],[3,1],[1,1,2]],two:[[8],[6,2],[2,4,2]],beat6:R6c,shortEnd:1,ties:2.2,two6:[[6,4,2],[4,2,6],[3,1,2,6]],maxLeap:5,amb:15,twoChord:.3,inv:1,sev:0,chorale:9,bassSplit:.4,chrom:.2,borrow:1,spSet:['V/V'],minSpecial:1,minAcc:1},
@@ -1086,6 +1086,14 @@ function parBad(sp,bp,sc,bc){const ip=mod(sp-bp,12),ic=mod(sc-bc,12);return (ip=
 // 同時に鳴っている上の声と下の声で、同じ音名なのに♯・♭がちがう（例：ド♯とド）ものがあるか
 function crossClash(a,b){const A=a.filter(x=>!x.rest),B=b.filter(x=>!x.rest);
  for(const n of B)for(const m of A){if(m.onset<n.onset+n.dur-1e-3&&m.onset+m.dur>n.onset+1e-3&&mod(m.dia-n.dia,7)===0&&mod(m.midi-n.midi,12)!==0)return true;}return false;}
+// 上の声と下の声の半音のぶつかり（短2度・短9度・長7度）を数える。c＝回数、att＝2つの声が同時に鳴りはじめてぶつかる回数、nine＝短2度・短9度の回数
+function semiClash(a,b){const A=a.filter(x=>!x.rest),B=b.filter(x=>!x.rest);let c=0,att=0,nine=0;
+ for(const y of B)for(const x of A){if(Math.min(x.onset+x.dur,y.onset+y.dur)-Math.max(x.onset,y.onset)<1e-3||(x.tied&&y.tied))continue;
+  const iv=mod(x.midi-y.midi,12);if(iv!==1&&iv!==11)continue;c++;if(iv===1)nine++;if(Math.abs(x.onset-y.onset)<1e-3)att++;}
+ return {c,att,nine};}
+// 下の声の1つの音が、鳴っている間に上の声とぶつかる重さ（選ばれやすさにかける）
+function clashW(mel,on,dur,md){let w=1;for(const x of mel){if(x.rest||x.onset>=on+dur-1e-3||x.onset+x.dur<=on+1e-3)continue;const iv=mod(x.midi-md,12);
+  if(iv===1||iv===11)w*=(x.onset<=on+1e-3?.08:.3)*(iv===1?.6:1);}return w;}
 function genBass(R,segs,mel0,key,L,meter){
  let Tb=14+key.tl;if(midiOf(Tb,sigAlter(key.tl,key.sig))<41)Tb+=7;
  const alt=(dia,nm)=>sigAlter(mod(dia,7),key.sig)+(nm?chordAlt(nm,mod(dia-Tb,7),key.minor):0)+(nm&&key.minor&&mod(dia-Tb,7)===6&&CH[nm]&&CH[nm].r===4&&!CH[nm].bass?1:0); // 短調の属和音の第3音（導音）は半音上げる
@@ -1112,6 +1120,7 @@ function genBass(R,segs,mel0,key,L,meter){
      if((iv===0||iv===7)&&dsS&&dsB&&Math.sign(dsS)===Math.sign(dsB)&&Math.abs(dsS)>2)ww*=.1; // 両方が同じ向きに動いて完全8度・5度に入る（上の声が跳躍）のは避ける
      if(lp===6||lp===10||lp===11)ww*=.05; // 下の声の増4度・7度の跳躍は避ける
      if(s.midi-md>24)ww*=.3; // 2つの声が2オクターブ以上はなれすぎない
+     ww*=clashW(mel,onset,dur,md); // 上の声との半音のぶつかりを少なく
      c.push({dia,md});w.push(ww*Math.exp(-((md-49)**2)/(2*49)));
     }else{c.push({dia,md});w.push(Math.exp(-((md-48)**2)/(2*25)));}
    }
@@ -1166,7 +1175,7 @@ function walkBass(R,out,mel,key,L,Tb,segs,meter){
    const dia=a.dia+Math.sign(dd)*k;const on=a.onset+ds.slice(0,k).reduce((x,y)=>x+y,0);const each=ds[k];const ch=chordAt(on);
    let alt=sigAlter(mod(dia,7),key.sig)+chordAlt(ch,mod(dia-Tb,7),key.minor);
    if(key.minor&&mod(dia-Tb,7)===6&&CH[ch].r===4)alt+=1;
-   const md=midiOf(dia,alt);const s=sopAt(on);if(!s||s.midi-md<3||md<40||md>62||mod(s.midi-md,12)===0){okw=false;break;}
+   const md=midiOf(dia,alt);const s=sopAt(on);if(!s||s.midi-md<3||md<40||md>62||[0,1,11].includes(mod(s.midi-md,12))){okw=false;break;}
    if(!intervalOK(prev.dia,prev.midi,dia,md)){okw=false;break;}
    const sp=sopAt(prev.onset),sb=sopAt(on-.01)||sp;
    if(parBad(sp.midi,prev.midi,s.midi,md)||parBad(sb.midi,prev.midi,s.midi,md)){okw=false;break;}
@@ -1188,7 +1197,7 @@ function voiceChords(R,key,seq,durs,T,alt,opt={}){
    const notesFor=(v,degOK)=>{const r=[];for(let dia=T-14;dia<T+28;dia++){const deg=mod(dia-T,7);if(!degOK(deg))continue;const md=midiOf(dia,alt(dia,deg,name));if(md>=RANGE[v][0]&&md<=RANGE[v][1])r.push({dia,md,deg});}return r;};
    const Bs=notesFor(3,d=>d===bd),Ts=notesFor(2,d=>tn.includes(d)),As=notesFor(1,d=>tn.includes(d)),Ss=notesFor(0,d=>tn.includes(d));
    const out=[];
-   for(const b of Bs)for(const t of Ts){if(t.md<=b.md||t.md-b.md>24)continue;for(const a of As){if(a.md<=t.md||a.md-t.md>12)continue;for(const s of Ss){if(s.md<=a.md||s.md-a.md>12)continue;
+   for(const b of Bs)for(const t of Ts){if(t.md<=b.md||t.md-b.md>(opt.hands?12:24))continue;for(const a of As){if(a.md<=t.md||a.md-t.md>12)continue;for(const s of Ss){if(s.md<=a.md||s.md-a.md>12)continue;
     const dg=[s.deg,a.deg,t.deg,b.deg];const cnt={};dg.forEach(x=>cnt[x]=(cnt[x]||0)+1);
     if(c.tones){if(c.tones.some(x=>!cnt[x]))continue;const dk=+Object.keys(cnt).find(k=>cnt[k]>=2);if(!isNaN(dk)&&dk!==c.dbl)continue;}
     else{if(!cnt[c.r]||!cnt[(c.r+2)%7])continue;if(c.sev&&!cnt[(c.r+6)%7])continue;}
@@ -1205,7 +1214,7 @@ function voiceChords(R,key,seq,durs,T,alt,opt={}){
     if(ci===N-1&&(opt.endSop==='other'?s.deg===0:s.deg!==0))pen+=4;
     if(ci===0)pen+=Math.abs(s.md-70)*.25;
     if(opt.open!==false){if(s.md-t.md<=12)pen+=1.1;if(t.md>64)pen+=(t.md-64)*.6;} // 開離（ソプラノとテノールが1オクターブより広い）を基本に。テノールは高くしすぎない
-    out.push({p:[s,a,t,b],pen:pen+R()*1.2});
+    out.push({p:[s,a,t,b],pen:pen+R()*(opt.jit||1.2)});
    }}}
    return out;
   });
@@ -1284,7 +1293,7 @@ function genChorale(R,L,key,N){
   if(L.borrow){const sp=seq.filter(x=>SPECIAL[x]&&x!=='I64').length;const need=Math.min(L.minSpecial||1,Math.floor(N0/4));if(sp<need&&outer<90)continue;
    const aug=seq.filter(x=>AUG.has(x)).length;if(L.augReq&&aug<L.augReq&&outer<80)continue;}
   if(!SUCC[seq[N-3]].includes(seq[N-2])&&seq[N-2]==='V7'&&!SUCC[seq[N-3]].includes('V7'))seq[N-2]='V';
-  const voices=voiceChords(R,key,seq,durs,T,alt);if(!voices)continue;
+  const voices=voiceChords(R,key,seq,durs,T,alt,{hands:true,jit:L.jit});if(!voices)continue; // hands：右手（ソプラノ・アルト）も左手（テノール・バス）も1オクターブ以内＝両手で弾ける
   // ソプラノが狭い範囲（3度以内）にとどまる・同じ2音を行き来するものは作り直す
   if(outer<140){const sm=voices[0].map(x=>x.midi);let osc=false;for(let i=3;i<sm.length;i++)if(sm[i]===sm[i-2]&&sm[i-1]===sm[i-3]&&sm[i]!==sm[i-1])osc=true;
    const cnt={};sm.forEach(x=>cnt[x]=(cnt[x]||0)+1);const many=Math.max(...Object.values(cnt))>Math.ceil(sm.length*.4); // 同じ高さが多すぎる
@@ -1301,7 +1310,7 @@ function genChorale(R,L,key,N){
 const TYPE_NAME={1:'単旋律',2:'２声',3:'記憶聴音',4:'４声',5:'視唱',6:'リズム'};
 const KEY_IDS=Object.keys(KEYS);
 const METER_IDS=['4/4','3/4','2/4','6/8','2/2'];
-const APP_VER=4; // 問題の作り方の版（作り方を変えたら数を上げる。4＝2026年12月：2声のオクターブ・終わり方・4声の開離などを直した）
+const APP_VER=5; // 問題の作り方の版（作り方を変えたら数を上げる。5＝2026年12月：2声の半音のぶつかりを減らし、4声を両手で弾ける形にした。4＝2026年12月：2声のオクターブ・終わり方・4声の開離などを直した）
 
 /* ===== 難易度ごとの小節数・拍子・速さ・楽譜のならべ方 ===== */
 function barsOpts(type,lv){
@@ -1632,16 +1641,19 @@ function genKami(type,lv,seed,opts,R){
 function kamiBass(R,meter,n,mel,chordAt,lv,o0){
  const B=meter==='6/8'?6:4;const pool=lvPool(B===6?BAS6:BAS4,lv);
  const sopAt=t=>{let r=null;for(const x of mel){if(x.onset>t+1e-6)break;if(!x.rest)r=x;}return r;};
+ let kb=null,kq=1e9;const lim=lv>=10?5:3;
  for(let att=0;att<40;att++){
   const slots=kamiRhythm(R,meter,n,0,pool,{two:.25});
   const o={...o0,lo:40,hi:62,maxLeap:12,center:50,sd:7,tieP:.05,chromW:lv>=10?1.6:1.3,
    ok:(m,s,prev)=>{const sp=sopAt(s.onset);if(!sp||sp.midi-m<3)return false;if(!prev)return true;const p0=sopAt(prev.onset);if(!p0)return true;
     const pb=sopAt(s.onset-.01)||p0;if(parBad(p0.midi,prev.midi,sp.midi,m)||parBad(pb.midi,prev.midi,sp.midi,m))return false;return true;},
    bw:(m,ch,bs,s,last)=>{const sp=s&&s.onset>0&&!last?sopAt(s.onset):null;const oc=sp&&mod(sp.midi-m,12)===0?.08:1; // 上の声と同じ音名（オクターブ）は最初と最後以外ほとんど使わない
-    if(!bs)return oc;const pc=mod(m,12);return oc*(pc===ch.tones[0].pc?3:pc===ch.tones[1].pc?1.4:1);}};
-  const res=kamiLine(R,slots,chordAt,o);if(res)return res;
+    const cw=clashW(mel,s.onset,s.dur,m);
+    if(!bs)return oc*cw;const pc=mod(m,12);return oc*cw*(pc===ch.tones[0].pc?3:pc===ch.tones[1].pc?1.4:1);}};
+  const res=kamiLine(R,slots,chordAt,o);if(!res)continue;
+  const q=semiClash(mel,res),v=q.c+q.att+q.nine*.5;if(v<kq){kq=v;kb=res;}if(v<=lim)break; // 半音のぶつかりがいちばん少ない下の声を選ぶ
  }
- return null;
+ return kb;
 }
 // 記憶聴音（神）：前半を作り、後半は前半を別の調に移して1音変え、最後にもとの調で終わる
 function kamiMemory(R,meter,n,home,lv,o,pool){
@@ -1812,6 +1824,7 @@ function generate(type,lv,seed,opts={}){
   if(type!==2)res={...base,voices:[{name:'旋律',notes:mel}],staves:[{clef:'treble',voices:[0]}]};
   else{
    const bass=genBass(R,segs,mel,key,L,meter);if(!bass)continue;
+   {const q=semiClash(mel,bass),lim=n>=8?2:1;if(outer<(minAcc?200:150)&&(q.c>lim||q.att>(lv>=7?1:0)||q.nine>1))continue;} // 半音のぶつかりは8小節に2回まで（4小節は1回まで）
    if(crossClash(mel,bass))continue; // 上と下で同じ音名の♯と♮がぶつかるものは作り直す
    // 上の声が休符で終わるときは、下の声も合わせて短くする
    {const lm=mel.filter(x=>!x.rest).slice(-1)[0],end=lm.onset+lm.dur,fb=bass[bass.length-1],barEnd=n*M.units;
