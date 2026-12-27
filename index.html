@@ -1283,7 +1283,7 @@ function genChorale(R,L,key,N){
  const alt=(dia,deg,name)=>{const c=CH[name];return sigAlter(mod(dia,7),key.sig)+((key.minor&&deg===6&&c.r===4&&!chordAlt(name,deg,true))?1:0)+chordAlt(name,deg,key.minor);};
  CHORALE_MODE=true;try{
  const RANGE=[[60,79],[55,74],[48,67],[40,60]];
- for(let outer=0;outer<200;outer++){
+ for(let outer=0;outer<400;outer++){
   const seq=['I'];let ok=true;
   for(let i=1;i<=N-3;i++){const f0=i===N-3?(c=>PRE_V.has(c)):(()=>true);const x=nextOf(R,seq[i-1],L,key.minor,c=>f0(c)&&c!==seq[i-2])||nextOf(R,seq[i-1],L,key.minor,i===N-3?(c=>PRE_V.has(c)):null);if(!x){ok=false;break;}seq.push(x);}
   if(!ok)continue;
@@ -1300,6 +1300,11 @@ function genChorale(R,L,key,N){
    const cnt={};sm.forEach(x=>cnt[x]=(cnt[x]||0)+1);const many=Math.max(...Object.values(cnt))>Math.ceil(sm.length*.4); // 同じ高さが多すぎる
    const tri=sm.slice(0,-2).map((x,i)=>sm[i]+','+sm[i+1]+','+sm[i+2]);const rep3=tri.some((t,i)=>tri.indexOf(t,i+3)>=0); // 同じ3音の形をくり返す
    if(osc||many||rep3||Math.max(...sm)-Math.min(...sm)<5)continue;}
+  // 同じ順番のくり返し（Ⅴ→Ⅰ→Ⅴ→Ⅰ など、2〜4個の和音の並びが続けて2回）と、最後が Ⅰ→○→Ⅰ→Ⅴ→Ⅰ になるもの、同じ4つの並びが2回・同じ2つの並びが4回以上出るものは作り直す。転回形と属七は同じ和音と数える。Lv1は和音が3つだけなのでそのまま（2026年12月27日）
+  if(!L.cset&&outer<360){const q=seq.map(x=>x==='V7'||x==='V9'?'V':x.replace(/^(I|ii|IV)6$/,'$1')),n=q.length;let rp=q[n-5]==='I'&&q[n-3]==='I';
+   for(let k=2;k<=4&&!rp;k++)for(let i=0;i+2*k<=n&&!rp;i++){rp=true;for(let j=0;j<k;j++)if(q[i+j]!==q[i+k+j]){rp=false;break;}}
+   const c4={},c2={};for(let i=0;i<n-1&&!rp;i++){const b=q[i]+','+q[i+1];c2[b]=(c2[b]||0)+1;if(c2[b]>3)rp=true;if(i+4<=n){const f=q.slice(i,i+4).join();if(c4[f])rp=true;c4[f]=1;}}
+   if(rp)continue;}
   return {seq,voices};
  }
  return null;
