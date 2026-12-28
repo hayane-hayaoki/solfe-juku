@@ -2908,8 +2908,17 @@ function ensureAudio(){
  try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
  if(!unlocked){unlocked=true;try{const a=new Audio(silentWav());a.play().catch(()=>{});}catch(e){}}
  if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();keepAwake();}
- if(AC.state==='suspended')AC.resume();
+ if(AC.state!=='running')AC.resume().catch(()=>{});
+ useAt=performance.now();napArm();
 }
+// 電池のため：使っていない時は、音の仕組みを眠らせる（keepAwake の小さな音が、閉じた後も流れ続けていた）。次に鳴らす時は ensureAudio が起こす
+// ・問題を鳴らしている間（書く時間も）は眠らない。画面が消えても、その問題の終わりまでは鳴る　・使い終わって2分たつか、別のアプリへ移ったら眠る
+let useAt=0,napT=0;
+const leftSec=()=>clock?Math.max(0,total-(AC.currentTime-t0)):0;
+function napNow(){if(!AC||AC.state!=='running')return;warm=false;AC.suspend().catch(()=>{});try{if(navigator.audioSession)navigator.audioSession.type='auto';}catch(e){}}
+function napArm(){clearTimeout(napT);if(!AC)return;const left=leftSec();
+ const ms=left?left*1000+(document.hidden?1500:120000):document.hidden?150:useAt+120000-performance.now();
+ napT=setTimeout(()=>{if(leftSec()>0||(!document.hidden&&performance.now()-useAt<119000&&!clock))return napArm();napNow();},Math.max(150,ms));}
 function keepAwake(){try{const sr=AC.sampleRate,b=AC.createBuffer(1,sr,sr),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1);
  const src=AC.createBufferSource();src.buffer=b;src.loop=true;const g=AC.createGain();g.gain.value=0.00006;src.connect(g);g.connect(masterIn());src.start();}catch(e){}}
 let DC=null;
@@ -3037,8 +3046,8 @@ async function play(st,o={}){
  steps.forEach(s=>{s.at=t-start;(s.ev||[]).forEach(e=>e.click?click(master,t+e.t,e.lvl):tone(master,e.m,t+e.t,e.d,e.v));t+=s.dur;});
  total=t-start;t0=start;quietPlay=!!o.silent;onEnd=o.onEnd||null;
  if(!quietPlay){$('#playBtn').classList.add('on');$('#playBtn').setAttribute('aria-label','止める');$('#playIcon').innerHTML='<path d="M6 6h12v12H6z"/>';}
- try{if(navigator.wakeLock&&total>20)navigator.wakeLock.request('screen').then(l=>wake=l).catch(()=>{});}catch(e){}
- const loop=()=>{if(!clock)return;tick();if(clock)clock=requestAnimationFrame(loop);};clock=requestAnimationFrame(loop);
+ try{if(navigator.wakeLock&&total>20)navigator.wakeLock.request('screen').then(l=>{if(clock&&!wake)wake=l;else l.release();}).catch(()=>{});}catch(e){}
+ let lt=0;const loop=t=>{if(!clock)return;if(t-lt>10.5){lt=t;tick();}if(clock)clock=requestAnimationFrame(loop);};clock=requestAnimationFrame(loop);napArm(); // 1秒に120回描けるスマホでも、60回まで
 }
 const activeCursor=()=>(S.tab==='sing'||S.tab==='rhythm')?readCur:(S.tab==='dict'&&ansOpen?ansCur:null);
 function tick(){
@@ -3059,6 +3068,7 @@ function tick(){
  else setSt(memo?`覚える ${s.label}`:s.label,'');
 }
 function stop(done){
+ if(AC&&clock){useAt=performance.now();setTimeout(napArm,0);}
  playToken=null;onEnd=null;
  if(clock){cancelAnimationFrame(clock);clock=null;}
  if(master){try{master.disconnect();}catch(e){}master=null;}
@@ -3657,7 +3667,8 @@ document.addEventListener('keydown',e=>{
 });
 const layoutW=()=>document.documentElement.clientWidth;
 let rz=null,lastW=layoutW();window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(Math.abs(layoutW()-lastW)<40)return;lastW=layoutW();if(!$('#menuD').hidden)closeMenu();hideBubbles();if(ansOpen&&isProb())renderAns();if((S.tab==='sing'||S.tab==='rhythm')&&P)renderRead();if(S.tab==='gaku'&&GT)gRender();},250);});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&AC&&AC.state==='suspended')AC.resume();});
+document.addEventListener('visibilitychange',()=>{if(!AC)return;if(!document.hidden&&leftSec()>0&&AC.state!=='running')AC.resume().catch(()=>{});napArm();});
+window.addEventListener('pagehide',napNow);
 {// 使い方：各タブの中に難易度のちがい（聴音・楽典は種類・分野ごとに開く）
  const OL=(rows)=>`<ol>${rows.map(([l,t])=>`<li><b>${l}</b><span>${t}</span></li>`).join('')}</ol>`;
  const lvRows=k=>LVS.map(l=>[lvName(l),DESC[k][l]]);
